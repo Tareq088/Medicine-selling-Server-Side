@@ -2,7 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const { MongoClient, ServerApiVersion,ObjectId } = require('mongodb');
 const app = express();
-const port = process.env.PORT || 5000;
+const port = process.env.PORT || 3000;
 require('dotenv').config()
 
 //user: coffee-monster
@@ -49,6 +49,18 @@ async function run() {
       res.status(500).send({message: "Internal Server Error"})
     }
       
+    })
+    app.get("/users/role/:email", async(req,res)=>{
+      try{
+        const email = req.params.email;
+        const user = await usersCollection.findOne({email});
+        if(!user){
+          res.status(404).send({message: "User is not found", role: null});
+        }
+        return res.status(200).send({role: user.role});
+      }catch(error){
+        return res.status(500).send({message: "server error", role:null})
+      }
     })
   
     console.log("Pinged your deployment. You successfully connected to MongoDB!");
