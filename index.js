@@ -1,17 +1,21 @@
-const express = require('express');
-const cors = require('cors');
-const { MongoClient, ServerApiVersion,ObjectId } = require('mongodb');
+require("dotenv").config();
+const express = require("express");
+const cors = require("cors");
+const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 const app = express();
 const port = process.env.PORT || 3000;
-require('dotenv').config()
+const admin = require("firebase-admin");
+// firebase admin for jwt
+const serviceAccount = require("./medicine-selling-e-comme-firebase-adminsdk.json");
+admin.initializeApp({
+  credential: admin.credential.cert(serviceAccount),
+});
 
-//user: coffee-monster
-//pass: EKxJY58plQU7mYFT
-        //middleware
+//middleware
 app.use(cors());
 app.use(express.json());
 
-        //mongo db er coder copy,paste
+//mongo db er coder copy,paste
 const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.taikvqz.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
 
 // Create a MongoClient with a MongoClientOptions object to set the Stable API version
@@ -20,50 +24,120 @@ const client = new MongoClient(uri, {
     version: ServerApiVersion.v1,
     strict: true,
     deprecationErrors: true,
-  }
+  },
 });
 
 async function run() {
   try {
     const usersCollection = client.db("medicineDB").collection("users");
-
-    app.post("/users", async(req,res)=>{
-    try{
-      const email = req.body.email;
-      const userExist = await usersCollection.findOne({email});
-      if(userExist){
-        const updateUserInfo = await usersCollection.updateOne(
-          {email:email},
-          {$set:{
-            lastLogIn: new Date(),
-          }},
-          {upsert: true}
-        )
-        return res.status(200).send({message:"User Already Exists.."})
+                            // verify firebase Token
+    const verifyFbToken = async (req, res, next) => {
+      const authHeader = req.headers.authorization;
+      if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        return res
+          .status(401)
+          .send({ message: "Unauthorized Access: NO Token" });
       }
-      const userInfo = req.body;
-      console.log(userInfo);
-      const result = await usersCollection.insertOne(userInfo);
-      res.status(200).send(result);
-    }catch(error){
-      res.status(500).send({message: "Internal Server Error"})
-    }
-      
-    })
-    app.get("/users/role/:email", async(req,res)=>{
+      const token = authHeader.split(" ")[1];
+      try {
+        const decodedUser = await admin.auth().verifyIdToken(token);
+        // console.log("decoded:", decoded);
+        req.decoded = decodedUser;
+        next();
+      } catch (error) {
+        // decode korte na parle, ot token ta valid kina
+        return res.status(401).send({ message: "Unauthorized Access" });
+      }
+    };
+                  // verify Email
+    const verifyEmail = async (req, res, next) => {
       try{
-        const email = req.params.email;
-        const user = await usersCollection.findOne({email});
-        if(!user){
-          res.status(404).send({message: "User is not found", role: null});
-        }
-        return res.status(200).send({role: user.role});
+        if(req.decoded.email == req.query.email){
+          next();
+        }  
       }catch(error){
-        return res.status(500).send({message: "server error", role:null})
+         return res.status(403).send({message:"Forbidden Access"})
       }
-    })
-  
-    console.log("Pinged your deployment. You successfully connected to MongoDB!");
+      
+    };
+                    // verify seller
+    const verifySeller = async (req, res, next) => {
+      const email = req.decoded.email;
+      const user = await usersCollection.findOne({ email });
+      if (!user || user.role !== "seller") {
+        return res
+          .status(403)
+          .send({ message: "forbidden access, You are not Seller Rolled" });
+      }
+      next();
+    };
+                    //verify admin
+     const verifyAdmin = async (req, res, next) => {
+      const email = req.decoded.email;
+      const user = await usersCollection.findOne({ email });
+      if (!user || user.role !== "admin") {
+        return res
+          .status(403)
+          .send({ message: "forbidden access, You are not Admin Rolled" });
+      }
+      next();
+    };
+    app.post("/users", async (req, res) => {
+      try {
+        const email = req.body.email;
+        const userExist = await usersCollection.findOne({ email });
+        if (userExist) {
+          const updateUserInfo = await usersCollection.updateOne(
+            { email: email },
+            {
+              $set: {
+                lastLogIn: new Date(),
+              },
+            },
+            { upsert: true }
+          );
+          return res.status(200).send({ message: "User Already Exists.." });
+        }
+        const userInfo = req.body;
+        console.log(userInfo);
+        const result = await usersCollection.insertOne(userInfo);
+        res.status(200).send(result);
+      } catch (error) {
+        res.status(500).send({ message: "Internal Server Error" });
+      }
+    });
+                          // to get all users by admin
+    app.get("/users", verifyFbToken,verifyAdmin, async (req, res) => {
+      try {
+                // je nijei admin tar email ta ami ekhane dekhabo na. tai firebase token theke tar mail ta paichi
+        const filter = {
+          email:{
+            $ne:req.decoded.email
+          }
+        }
+        const users = await usersCollection.find(filter).toArray();
+        if (!users) return res.status(404).send({ message: "No User" });
+        return res.status(200).send(users);
+      } catch (error) {
+        res.status(500).send({ message: "Internal Server Error" });
+      }
+    });
+    // to get users role by email
+    app.get("/users/role/:email", async (req, res) => {
+      try {
+        const email = req.params.email;
+        const user = await usersCollection.findOne({ email });
+        if (!user) {
+          res.status(404).send({ message: "User is not found", role: null });
+        }
+        return res.status(200).send({ role: user.role });
+      } catch (error) {
+        return res.status(500).send({ message: "server error", role: null });
+      }
+    });
+    console.log(
+      "Pinged your deployment. You successfully connected to MongoDB!"
+    );
   } finally {
     // Ensures that the client will close when you finish/error
     // await client.close();
@@ -71,13 +145,12 @@ async function run() {
 }
 run().catch(console.dir);
 
+app.get("/", (req, res) => {
+  // server e show kore
+  res.send("Medicine selling server is running");
+});
 
-app.get("/", (req,res)=>{
-        // server e show kore
-    res.send("Medicine selling server is running")
-})
-
-app.listen(port, ()=>{
-    // cmd te show kore
-    console.log("Medicine Selling server is running on port:", port)
-})
+app.listen(port, () => {
+  // cmd te show kore
+  console.log("Medicine Selling server is running on port:", port);
+});
