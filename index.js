@@ -30,7 +30,8 @@ const client = new MongoClient(uri, {
 async function run() {
   try {
     const usersCollection = client.db("medicineDB").collection("users");
-                            // verify firebase Token
+    const medicinesCollection = client.db("medicineDB").collection("medicines");
+    // verify firebase Token
     const verifyFbToken = async (req, res, next) => {
       const authHeader = req.headers.authorization;
       if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -49,18 +50,17 @@ async function run() {
         return res.status(401).send({ message: "Unauthorized Access" });
       }
     };
-                  // verify Email
+    // verify Email
     const verifyEmail = async (req, res, next) => {
-      try{
-        if(req.decoded.email == req.query.email){
+      try {
+        if (req.decoded.email == req.query.email) {
           next();
-        }  
-      }catch(error){
-         return res.status(403).send({message:"Forbidden Access"})
+        }
+      } catch (error) {
+        return res.status(403).send({ message: "Forbidden Access" });
       }
-      
     };
-                    // verify seller
+    // verify seller
     const verifySeller = async (req, res, next) => {
       const email = req.decoded.email;
       const user = await usersCollection.findOne({ email });
@@ -71,8 +71,8 @@ async function run() {
       }
       next();
     };
-                    //verify admin
-     const verifyAdmin = async (req, res, next) => {
+    //verify admin
+    const verifyAdmin = async (req, res, next) => {
       const email = req.decoded.email;
       const user = await usersCollection.findOne({ email });
       if (!user || user.role !== "admin") {
@@ -91,7 +91,7 @@ async function run() {
             { email: email },
             {
               $set: {
-                lastLogIn: new Date(),
+                lastLogIn: new Date().toISOString(),
               },
             },
             { upsert: true }
@@ -99,22 +99,22 @@ async function run() {
           return res.status(200).send({ message: "User Already Exists.." });
         }
         const userInfo = req.body;
-        console.log(userInfo);
+        // console.log(userInfo);
         const result = await usersCollection.insertOne(userInfo);
         res.status(200).send(result);
       } catch (error) {
         res.status(500).send({ message: "Internal Server Error" });
       }
     });
-                          // to get all users by admin
-    app.get("/users", verifyFbToken,verifyAdmin, async (req, res) => {
+    // to get all users by admin
+    app.get("/users", verifyFbToken, verifyAdmin, async (req, res) => {
       try {
-                // je nijei admin tar email ta ami ekhane dekhabo na. tai firebase token theke tar mail ta paichi
+        // je nijei admin tar email ta ami ekhane dekhabo na. tai firebase token theke tar mail ta paichi
         const filter = {
-          email:{
-            $ne:req.decoded.email
-          }
-        }
+          email: {
+            $ne: req.decoded.email,
+          },
+        };
         const users = await usersCollection.find(filter).toArray();
         if (!users) return res.status(404).send({ message: "No User" });
         return res.status(200).send(users);
@@ -135,19 +135,61 @@ async function run() {
         return res.status(500).send({ message: "server error", role: null });
       }
     });
-              // edit users role by admin
-    app.patch("/users/role/:email", async(req,res)=>{
+    // edit users role by admin
+    app.patch("/users/role/:email", async (req, res) => {
       const updatedRole = req.body.role;
-      console.log(updatedRole)
+      console.log(updatedRole);
       const email = req.params.email;
-      const filter = {email: email};
+      const filter = { email: email };
       const updatedDoc = {
-        $set:{
+        $set: {
           role: updatedRole,
+        },
+      };
+      const result = await usersCollection.updateOne(filter, updatedDoc, {
+        upsert: true,
+      });
+      res.send(result);
+    });
+    // Import and use routes, passing the collection
+    app.post("/medicines", async (req, res) => {
+      try {
+        const medicine = req.body;
+        // Optional: Basic validation
+        if ( !medicine.itemName  || !medicine.price ||!medicine.image) {
+          return res.status(400).json({ success: false, message: "Missing required fields" });
         }
+        medicine.createdAt = new Date();
+        const result = await medicinesCollection.insertOne(medicine);
+        res.status(201).json({ success: true, insertedId: result.insertedId });
+      } catch (err) {
+        console.error("❌ Failed to add medicine:", err);
+        res.status(500).json({ success: false, message: "Internal Server Error" });
       }
-      const result = await usersCollection.updateOne(filter,updatedDoc, {upsert:true});
-      res.send(result)
+    });
+            // get seller medicine by email
+    app.get("/medicines/email", async(req,res)=>{
+      try{
+        const {sellerEmail, search = "", sort = "asc"} = req.query;
+        const query ={};
+        if(sellerEmail){
+          query.sellerEmail = sellerEmail
+        }
+        if(search){
+          const regex = {$regex: search, $options: "i"};
+          query.$or = [
+              {itemName: regex},
+              { genericName: regex },
+              { company: regex },
+              { description: regex },
+            ]
+          }
+        const sortOption = {price: sort === "desc" ? -1 : 1};
+        const result = await medicinesCollection.find(query).sort(sortOption).toArray();
+        res.status(200).send(result)
+      }catch(error){
+        res.status(500).send({message: "internal server error.."})
+      }
     })
     console.log(
       "Pinged your deployment. You successfully connected to MongoDB!"
