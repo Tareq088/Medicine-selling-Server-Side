@@ -135,6 +135,20 @@ async function run() {
         return res.status(500).send({ message: "server error", role: null });
       }
     });
+              // edit users role by admin
+    app.patch("/users/role/:email", async(req,res)=>{
+      const updatedRole = req.body.role;
+      console.log(updatedRole)
+      const email = req.params.email;
+      const filter = {email: email};
+      const updatedDoc = {
+        $set:{
+          role: updatedRole,
+        }
+      }
+      const result = await usersCollection.updateOne(filter,updatedDoc, {upsert:true});
+      res.send(result)
+    })
     console.log(
       "Pinged your deployment. You successfully connected to MongoDB!"
     );
