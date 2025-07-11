@@ -31,6 +31,7 @@ async function run() {
   try {
     const usersCollection = client.db("medicineDB").collection("users");
     const medicinesCollection = client.db("medicineDB").collection("medicines");
+    const cartsCollection = client.db("medicineDB").collection("carts");
     // verify firebase Token
     const verifyFbToken = async (req, res, next) => {
       const authHeader = req.headers.authorization;
@@ -177,6 +178,16 @@ async function run() {
         res.status(500).json({ success: false, message: "Internal Server Error" });
       }
     });
+              // get all medicined for shop page
+    app.get("/medicines", async(req,res)=>{
+      try{
+        const result = await medicinesCollection.find().toArray();
+        if(!result) return res.status(404).send({message:"No Medicine"});
+        return res.status(200).send(result)
+      }catch(error){
+        res.status(500).send({message:"Internal server error"})
+      }
+    })
             // get seller medicine by email
     app.get("/medicines/email",verifyFbToken,verifySellerEmail, verifySeller, async(req,res)=>{
       try{
@@ -201,9 +212,83 @@ async function run() {
         res.status(500).send({message: "internal server error.."})
       }
     })
-    console.log(
-      "Pinged your deployment. You successfully connected to MongoDB!"
-    );
+              // post carts
+    app.post("/carts", async(req, res) => {
+      try {
+        const { userEmail, medicineId,medicineName } = req.body;
+
+        if (!userEmail || !medicineId || !medicineName) {
+          return res.status(400).json({ message: "Missing userEmail or medicineId" });
+        }
+
+        const exists = await cartsCollection.findOne({
+          userEmail,
+          medicineId: new ObjectId(medicineId),
+          medicineName,
+        });
+
+        if (exists) {
+          return res.json({ exists: true });
+        }
+
+        const result = await cartsCollection.insertOne({
+          userEmail,
+          medicineId: new ObjectId(medicineId),
+          medicineName,
+          addedAt: new Date(),
+        });
+
+        res.status(201).send(result);
+      } catch (error) {
+        console.error("Error adding to cart:", error);
+        res.status(500).json({ message: "Internal Server Error" });
+      }
+    });
+          //carts er medicineId theke meidicine collection theke data antechi
+    app.get("/carts", async (req, res) => {
+      try {
+        const { userEmail } = req.query;
+        if (!userEmail) {
+          return res.status(400).json({ message: "Missing userEmail" });
+        }
+
+        const pipeline = [
+          { $match: { userEmail } },
+          {
+            $lookup: {
+              from: "medicines",
+              localField: "medicineId",
+              foreignField: "_id",
+              as: "medicine",
+            },
+          },
+          { $unwind: "$medicine" }, // Flatten the array
+        ];
+
+        const result = await cartsCollection.aggregate(pipeline).toArray();
+        res.json(result);
+      } catch (error) {
+        console.error("Error fetching cart:", error);
+        res.status(500).json({ message: "Internal Server Error" });
+      }
+    });
+
+    app.delete("/carts/:id", async (req, res) => {
+      const id = req.params.id;
+      const result = await cartsCollection.deleteOne({ _id: new ObjectId(id) });
+      res.json(result);
+    });
+    app.delete("/carts/clear", async (req, res) => {
+      const { userEmail } = req.query;
+      if (!userEmail) return res.status(400).json({ message: "userEmail required" });
+
+      const result = await cartsCollection.deleteMany({ userEmail });
+      res.json(result);
+    });
+
+
+
+    console.log("Pinged your deployment. You successfully connected to MongoDB!");
   } finally {
     // Ensures that the client will close when you finish/error
     // await client.close();
