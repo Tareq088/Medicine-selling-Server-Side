@@ -60,6 +60,16 @@ async function run() {
         return res.status(403).send({ message: "Forbidden Access" });
       }
     };
+    // verify seller Email
+    const verifySellerEmail = async (req, res, next) => {
+      try {
+        if (req.decoded.email == req.query.sellerEmail) {
+          next();
+        }
+      } catch (error) {
+        return res.status(403).send({ message: "Forbidden Access" });
+      }
+    };
     // verify seller
     const verifySeller = async (req, res, next) => {
       const email = req.decoded.email;
@@ -168,7 +178,7 @@ async function run() {
       }
     });
             // get seller medicine by email
-    app.get("/medicines/email", async(req,res)=>{
+    app.get("/medicines/email",verifyFbToken,verifySellerEmail, verifySeller, async(req,res)=>{
       try{
         const {sellerEmail, search = "", sort = "asc"} = req.query;
         const query ={};
