@@ -215,7 +215,7 @@ async function run() {
               // post carts
     app.post("/carts", async(req, res) => {
       try {
-        const { userEmail, medicineId,medicineName } = req.body;
+        const { userEmail, medicineId,medicineName,quantity } = req.body;
 
         if (!userEmail || !medicineId || !medicineName) {
           return res.status(400).json({ message: "Missing userEmail or medicineId" });
@@ -224,7 +224,7 @@ async function run() {
         const exists = await cartsCollection.findOne({
           userEmail,
           medicineId: new ObjectId(medicineId),
-          medicineName,
+          medicineName 
         });
 
         if (exists) {
@@ -234,7 +234,7 @@ async function run() {
         const result = await cartsCollection.insertOne({
           userEmail,
           medicineId: new ObjectId(medicineId),
-          medicineName,
+          medicineName, quantity,
           addedAt: new Date(),
         });
 
@@ -244,7 +244,7 @@ async function run() {
         res.status(500).json({ message: "Internal Server Error" });
       }
     });
-          //carts er medicineId theke meidicine collection theke data antechi
+          //carts er medicineId er sathe mil kore meidicine collection theke data antechi abong carts e dhukacchi
     app.get("/carts", async (req, res) => {
       try {
         const { userEmail } = req.query;
@@ -262,14 +262,40 @@ async function run() {
               as: "medicine",
             },
           },
+              // carts e dhukanor jonno
           { $unwind: "$medicine" }, // Flatten the array
         ];
 
         const result = await cartsCollection.aggregate(pipeline).toArray();
-        res.json(result);
+        res.send(result);
       } catch (error) {
         console.error("Error fetching cart:", error);
         res.status(500).json({ message: "Internal Server Error" });
+      }
+    });
+    // PATCH /carts/:id/quantity?delta=1 or delta=-1
+    app.patch("/carts/:id/quantity", async (req, res) => {
+      const id = req.params.id;
+      const delta = parseInt(req.query.delta);
+      try {
+        const cartItem = await cartsCollection.findOne({ _id: new ObjectId(id) });
+
+        if (!cartItem) {
+          return res.status(404).json({ message: "Cart item not found" });
+        }
+
+        const newQuantity = cartItem.quantity + delta;
+        if (newQuantity < 1) {
+          return res.status(400).json({ message: "Quantity cannot be less than 1" });
+        }
+        const result = await cartsCollection.updateOne(
+          { _id: new ObjectId(id) },
+          { $inc: { quantity: delta } }
+        );
+
+        res.json({ modifiedCount: result.modifiedCount });
+      } catch (err) {
+        res.status(500).json({ message: "Failed to update quantity", error: err.message });
       }
     });
 
@@ -278,16 +304,14 @@ async function run() {
       const result = await cartsCollection.deleteOne({ _id: new ObjectId(id) });
       res.json(result);
     });
-    app.delete("/carts/clear", async (req, res) => {
+    app.delete("/carts/all/clear", async (req, res) => {
       const { userEmail } = req.query;
       if (!userEmail) return res.status(400).json({ message: "userEmail required" });
 
       const result = await cartsCollection.deleteMany({ userEmail });
       res.json(result);
     });
-
-
-
+    
     console.log("Pinged your deployment. You successfully connected to MongoDB!");
   } finally {
     // Ensures that the client will close when you finish/error
