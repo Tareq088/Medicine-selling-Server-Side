@@ -3,6 +3,7 @@ const express = require("express");
 const cors = require("cors");
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 const app = express();
+const stripe = require("stripe")(process.env.PAYMENT_GATEWAY_KEY);
 const port = process.env.PORT || 3000;
 const admin = require("firebase-admin");
 // firebase admin for jwt
@@ -33,6 +34,7 @@ async function run() {
     const medicinesCollection = client.db("medicineDB").collection("medicines");
     const cartsCollection = client.db("medicineDB").collection("carts");
     const ordersCollection = client.db("medicineDB").collection("orders");
+    const paymentsCollection = client.db("medicineDB").collection("payments");
     // verify firebase Token
     const verifyFbToken = async (req, res, next) => {
       const authHeader = req.headers.authorization;
@@ -134,6 +136,15 @@ async function run() {
         res.status(500).send({ message: "Internal Server Error" });
       }
     });
+            // for invoice page i need users info by orderId
+    app.get("/users/byOrderId", async (req, res) => {
+      const { orderId } = req.query;
+      const order = await ordersCollection.findOne({ _id: new ObjectId(orderId) });
+      if (!order) return res.status(404).send({ message: "Order not found" });
+      const user = await usersCollection.findOne({ email: order.userEmail });
+      res.send(user);
+    });
+
     // to get users role by email
     app.get("/users/role/:email", async (req, res) => {
       try {
@@ -324,20 +335,101 @@ async function run() {
       }
     });
     // GET /api/orders?userEmail=ratul@gmail.com
-  app.get("/orders", async (req, res) => {
-    const { userEmail } = req.query;
-    if (!userEmail) return res.status(400).send({ message: "userEmail required" });
+    app.get("/orders", async (req, res) => {
+      const { userEmail } = req.query;
+      if (!userEmail) return res.status(400).send({ message: "userEmail required" });
 
-    const orders = await ordersCollection
-      .find({ userEmail })
-      .sort({ createdAt: -1 })
-      .toArray();
+      const orders = await ordersCollection
+        .find({ userEmail })
+        .sort({ createdAt: -1 })
+        .toArray();
 
-    res.send(orders);
-  });
+      res.send(orders);
+    });
+     app.get("/orders/:id", async (req, res) => {
+      try {
+        const id = req.params.id;
+        const order = await ordersCollection.findOne({
+          _id: new ObjectId(id),
+        });
+
+        if (!order) {
+          return res.status(404).json({ error: "order not found" });
+        }
+
+        res.json(order);
+      } catch (error) {
+        console.error("Error fetching order by ID:", error);
+        res.status(500).json({ error: "Internal Server Error" });
+      }
+    });
+    app.post("/payments", async (req, res) => {
+      try {
+        const { orderId, amount,userEmail, paymentMethod, transactionId } = req.body;
+        // console.log(req.body);
+        const paidAtTime = new Date();
+        // 1. Update order: mark as paid and set paidAtTime
+        const updateResult = await ordersCollection.updateOne(
+          { _id: new ObjectId(orderId) },
+          {
+            $set: {
+              paymentStatus: "paid",
+              paidAtTime,
+            },
+          }
+        );
+
+        if (updateResult.modifiedCount === 0) {
+          return res
+            .status(404)
+            .json({ error: "Parcel not found or already paid" });
+        }
+
+        // 2. Insert into payment history
+        const paymentDoc = {
+          orderId: new ObjectId(orderId),
+          amount,
+          userEmail,
+          paymentMethod,
+          transactionId,
+          paidAtTimeString: paidAtTime.toISOString(),
+          paidAtTime, // store the same value for consistency
+        };
+        const result = await paymentsCollection.insertOne(paymentDoc);
+        res.status(200).send({
+          message: "Payment recorded, parcel updated",
+          insertedId: result.insertedId,
+        });
+      } catch (error) {
+        console.error("Payment processing error:", error);
+        res.status(500).json({ error: "Internal Server Error" });
+      }
+    });
+    app.get("/payments/:orderId", async (req, res) => {
+      const orderId = req.params.orderId;
+      const payment = await paymentsCollection.findOne({
+        orderId: new ObjectId(orderId),
+      });
+      res.send(payment);
+    });
 
 
-    
+    app.post("/create-payment-intent", async (req, res) => {
+      try {
+        const { amountInCents, orderId} = req.body;
+                  // server theke jehetu stripe check korbo tai ekhane strip install korte hbe
+        const paymentIntent = await stripe.paymentIntents.create({
+          amount: amountInCents, // Amount in cents
+          currency: "usd",
+          payment_method_types: ["card"],
+        });
+       
+        res.json({ clientSecret: paymentIntent.client_secret });
+      } catch (error) {
+        res.status(500).json({ error: error.message });
+      }
+    });
+
     console.log("Pinged your deployment. You successfully connected to MongoDB!");
   } finally {
     // Ensures that the client will close when you finish/error
