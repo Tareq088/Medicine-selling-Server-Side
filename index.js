@@ -32,6 +32,7 @@ async function run() {
     const usersCollection = client.db("medicineDB").collection("users");
     const medicinesCollection = client.db("medicineDB").collection("medicines");
     const cartsCollection = client.db("medicineDB").collection("carts");
+    const ordersCollection = client.db("medicineDB").collection("orders");
     // verify firebase Token
     const verifyFbToken = async (req, res, next) => {
       const authHeader = req.headers.authorization;
@@ -304,6 +305,7 @@ async function run() {
       const result = await cartsCollection.deleteOne({ _id: new ObjectId(id) });
       res.json(result);
     });
+            // "/carts/clear likhte hole app.delete(") er age likhbe hbe
     app.delete("/carts/all/clear", async (req, res) => {
       const { userEmail } = req.query;
       if (!userEmail) return res.status(400).json({ message: "userEmail required" });
@@ -311,6 +313,30 @@ async function run() {
       const result = await cartsCollection.deleteMany({ userEmail });
       res.json(result);
     });
+    app.post("/orders", async (req, res) => {
+      try {
+        const order = req.body;
+        const result = await ordersCollection.insertOne(order);
+        res.status(201).send(result)
+      } catch (error) {
+        console.error("Error placing order:", error);
+        res.status(500).json({ message: "Internal Server Error" });
+      }
+    });
+    // GET /api/orders?userEmail=ratul@gmail.com
+  app.get("/orders", async (req, res) => {
+    const { userEmail } = req.query;
+    if (!userEmail) return res.status(400).send({ message: "userEmail required" });
+
+    const orders = await ordersCollection
+      .find({ userEmail })
+      .sort({ createdAt: -1 })
+      .toArray();
+
+    res.send(orders);
+  });
+
+
     
     console.log("Pinged your deployment. You successfully connected to MongoDB!");
   } finally {
