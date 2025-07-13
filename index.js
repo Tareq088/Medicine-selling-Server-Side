@@ -346,7 +346,7 @@ async function run() {
 
       res.send(orders);
     });
-     app.get("/orders/:id", async (req, res) => {
+    app.get("/orders/:id", async (req, res) => {
       try {
         const id = req.params.id;
         const order = await ordersCollection.findOne({
@@ -363,6 +363,21 @@ async function run() {
         res.status(500).json({ error: "Internal Server Error" });
       }
     });
+    app.patch('/orders/:id/accept-payment', async (req, res) => {
+      const orderId = new ObjectId(req.params.id);
+      
+      const result = await ordersCollection.updateOne(
+        { _id: orderId },
+        {
+          $set: {
+            paymentStatus: "paid",
+            paymentAcceptedAtTime: new Date(),
+          }
+        }
+      );
+      res.send(result);
+    });
+
     app.post("/payments", async (req, res) => {
       try {
         const { orderId, amount,userEmail, paymentMethod, transactionId } = req.body;
@@ -373,7 +388,7 @@ async function run() {
           { _id: new ObjectId(orderId) },
           {
             $set: {
-              paymentStatus: "paid",
+              paymentStatus: "pending",
               paidAtTime,
             },
           }
@@ -405,6 +420,24 @@ async function run() {
         res.status(500).json({ error: "Internal Server Error" });
       }
     });
+    app.get('/payments/all', async (req, res) => {
+    const payments = await paymentsCollection.aggregate([
+      {
+        $lookup: {
+          from: 'orders',
+          localField: 'orderId',
+          foreignField: '_id',
+          as: 'orderInfo'
+        }
+      },
+      {
+        $unwind: "$orderInfo"
+      }
+    ]).toArray();
+    console.log(payments)
+    res.send(payments);
+    });
+
     app.get("/payments/:orderId", async (req, res) => {
       const orderId = req.params.orderId;
       const payment = await paymentsCollection.findOne({
@@ -412,8 +445,6 @@ async function run() {
       });
       res.send(payment);
     });
-
-
     app.post("/create-payment-intent", async (req, res) => {
       try {
         const { amountInCents, orderId} = req.body;
