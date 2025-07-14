@@ -363,6 +363,7 @@ async function run() {
         res.status(500).json({ error: "Internal Server Error" });
       }
     });
+                // admin payment accept korle pending theke paid hoye jabe
     app.patch('/orders/:id/accept-payment', async (req, res) => {
       const orderId = new ObjectId(req.params.id);
       
@@ -420,6 +421,7 @@ async function run() {
         res.status(500).json({ error: "Internal Server Error" });
       }
     });
+                // get adminPaymentManagement
     app.get('/payments/all', async (req, res) => {
     const payments = await paymentsCollection.aggregate([
       {
@@ -437,7 +439,92 @@ async function run() {
     console.log(payments)
     res.send(payments);
     });
+              // get seller payment -history
+    app.get('/seller/paymentHistory', async (req, res) => {
+      const sellerEmail = req.query.sellerEmail;
 
+      // First, get all medicines by this seller
+      const medicines = await medicinesCollection.find({ sellerEmail }).toArray();
+      const medicineIdSet = medicines.map(m => m._id.toString());
+
+      // Then, aggregate orders where any item has medicineId matching seller's medicines
+      const orders = await ordersCollection.find().toArray();
+
+      // Flatten relevant items
+      const history = [];
+      for (const order of orders) {
+        for (const item of order.items) {
+          if (medicineIdSet.includes(item.medicineId.toString())) {
+            history.push({
+              _id: `${order._id}-${item.medicineId}`,
+              medicineName: item.name,
+              buyerEmail: order.userEmail,
+              quantity: item.quantity,
+              price: item.price,
+              discount: item.discount,
+              paymentStatus: order.paymentStatus,
+              orderDate: order.createdAt
+            });
+          }
+        }
+      }
+
+      res.send(history);
+    });
+                //sales report for admin
+    app.get('/sales/report', async (req, res) => {
+      const { startDate, endDate } = req.query;
+
+      const query = {
+        paymentStatus: 'paid'
+      };
+
+      if (startDate && endDate) {
+        query.paymentAcceptedAtTime = {
+          $gte: new Date(startDate),
+          $lte: new Date(endDate)
+        };
+      }
+      const orders = await ordersCollection.find(query).toArray();
+      // Flatten items and attach seller info
+      const salesData = [];
+
+      for (const order of orders) {
+        for (const item of order.items) {
+          const medicine = await medicinesCollection.findOne({ _id: new ObjectId(item.medicineId) });
+
+          if (medicine) {
+            salesData.push({
+              medicineName: item.name,
+              sellerEmail: medicine.sellerEmail,
+              buyerEmail: order.userEmail,
+              quantity: item.quantity,
+              price: item.price,
+              totalPrice: item.price * item.quantity,
+              paymentStatus: order.paymentStatus,
+              paymentAcceptedAtTime: order.paymentAcceptedAtTime
+            });
+          }
+        }
+      }
+  res.send(salesData);
+});
+
+                // get users payment history
+    app.get('/payments/doneBy/user', async (req, res) => {
+      const userEmail = req.query.email;
+      if (!userEmail) {
+        return res.status(400).send({ message: "User email is required" });
+      }
+
+      const payments = await paymentsCollection
+        .find({ userEmail })
+        .sort({ paidAtTime: -1 }) // latest first
+        .toArray();
+
+      res.send(payments);
+    });
+                // order gular payment er ki obostha
     app.get("/payments/:orderId", async (req, res) => {
       const orderId = req.params.orderId;
       const payment = await paymentsCollection.findOne({
