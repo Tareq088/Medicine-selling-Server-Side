@@ -36,6 +36,7 @@ async function run() {
     const ordersCollection = client.db("medicineDB").collection("orders");
     const paymentsCollection = client.db("medicineDB").collection("payments");
     const categoriesCollection = client.db("medicineDB").collection("categories");
+    const advertisementsCollection = client.db("medicineDB").collection("advertisements");
     // verify firebase Token
     const verifyFbToken = async (req, res, next) => {
       const authHeader = req.headers.authorization;
@@ -174,13 +175,11 @@ async function run() {
       });
       res.send(result);
     });
-
     // Get all categories
     app.get('/categories', async (req, res) => {
       const categories = await categoriesCollection.find().toArray();
       res.send(categories);
     });
-
     // Add category
     app.post('/categories', async (req, res) => {
       const category = req.body;
@@ -188,7 +187,6 @@ async function run() {
       const result = await categoriesCollection.insertOne(category);
       res.send(result);
     });
-
     // Update category
     app.patch('/categories/:id', async (req, res) => {
       const id = req.params.id;
@@ -199,15 +197,12 @@ async function run() {
       );
       res.send(result);
     });
-
       // Delete category
     app.delete('/categories/:id', async (req, res) => {
       const id = req.params.id;
       const result = await categoriesCollection.deleteOne({ _id: new ObjectId(id) });
       res.send(result);
     });
-
-
               // Import and use routes, passing the collection
     app.post("/medicines", async (req, res) => {
       try {
@@ -542,8 +537,7 @@ async function run() {
         }
       }
   res.send(salesData);
-});
-
+    });
                 // get users payment history
     app.get('/payments/doneBy/user', async (req, res) => {
       const userEmail = req.query.email;
@@ -581,10 +575,52 @@ async function run() {
         res.status(500).json({ error: error.message });
       }
     });
+          // Assuming db is your connected MongoDB client database
+    app.post('/advertisements', async (req, res) => {
+      try {
+        const adData = req.body;
+        const result = await advertisementsCollection.insertOne(adData);
+        res.status(201).send(result);
+      } catch (error) {
+        console.error('Failed to add advertisement', error);
+        res.status(500).send({ message: 'Failed to add advertisement' });
+      }
+    });
+            // advertisements
+    app.get("/advertisements", async (req, res) => {
+      const sellerEmail = req.query.sellerEmail;
+      const query = sellerEmail ? { sellerEmail } : {};
+      
+      const result = await advertisementsCollection.find(query).toArray();
+      res.send(result);
+    });
+              // to show slider section in home page
+    app.get('/advertisements/homePage', async (req, res) => {
+      const status = req.query.status;
+      const query = status ? { addStatus: status } : {};
+      const ads = await advertisementsCollection.find(query).toArray();
+      res.send(ads);
+    });
+
+            // admin will approve
+    app.patch('/advertisements/:id/status', async (req, res) => {
+      const id = req.params.id;
+      const newStatus = req.body.newStatus;
+
+      const result = await advertisementsCollection.updateOne(
+        { _id: new ObjectId(id) },
+        { $set: { addStatus: newStatus } }
+      );
+
+      res.send(result);
+    });
+
+
+
 
     console.log("Pinged your deployment. You successfully connected to MongoDB!");
   } finally {
-    // Ensures that the client will close when you finish/error
+
     // await client.close();
   }
 }
