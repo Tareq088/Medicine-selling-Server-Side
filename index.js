@@ -35,6 +35,7 @@ async function run() {
     const cartsCollection = client.db("medicineDB").collection("carts");
     const ordersCollection = client.db("medicineDB").collection("orders");
     const paymentsCollection = client.db("medicineDB").collection("payments");
+    const categoriesCollection = client.db("medicineDB").collection("categories");
     // verify firebase Token
     const verifyFbToken = async (req, res, next) => {
       const authHeader = req.headers.authorization;
@@ -144,8 +145,7 @@ async function run() {
       const user = await usersCollection.findOne({ email: order.userEmail });
       res.send(user);
     });
-
-    // to get users role by email
+          // to get users role by email
     app.get("/users/role/:email", async (req, res) => {
       try {
         const email = req.params.email;
@@ -158,7 +158,7 @@ async function run() {
         return res.status(500).send({ message: "server error", role: null });
       }
     });
-    // edit users role by admin
+          // edit users role by admin
     app.patch("/users/role/:email", async (req, res) => {
       const updatedRole = req.body.role;
       console.log(updatedRole);
@@ -174,7 +174,41 @@ async function run() {
       });
       res.send(result);
     });
-    // Import and use routes, passing the collection
+
+    // Get all categories
+    app.get('/categories', async (req, res) => {
+      const categories = await categoriesCollection.find().toArray();
+      res.send(categories);
+    });
+
+    // Add category
+    app.post('/categories', async (req, res) => {
+      const category = req.body;
+      console.log(category)
+      const result = await categoriesCollection.insertOne(category);
+      res.send(result);
+    });
+
+    // Update category
+    app.patch('/categories/:id', async (req, res) => {
+      const id = req.params.id;
+      const data = req.body;
+      const result = await categoriesCollection.updateOne(
+        { _id: new ObjectId(id) },
+        { $set: data }
+      );
+      res.send(result);
+    });
+
+      // Delete category
+    app.delete('/categories/:id', async (req, res) => {
+      const id = req.params.id;
+      const result = await categoriesCollection.deleteOne({ _id: new ObjectId(id) });
+      res.send(result);
+    });
+
+
+              // Import and use routes, passing the collection
     app.post("/medicines", async (req, res) => {
       try {
         const medicine = req.body;
