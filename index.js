@@ -182,9 +182,12 @@ async function run() {
     });
     // Add category
     app.post('/categories', async (req, res) => {
-      const category = req.body;
-      console.log(category)
-      const result = await categoriesCollection.insertOne(category);
+      const {categoryName, categoryImage} = req.body;
+       // Count medicines matching this category
+      const medicineCount = await medicinesCollection.countDocuments({ category: categoryName });
+      const result = await categoriesCollection.insertOne({
+        categoryName, categoryImage, medicineCount,
+      });
       res.send(result);
     });
     // Update category
@@ -253,6 +256,16 @@ async function run() {
         res.status(500).send({message: "internal server error.."})
       }
     })
+            // GET /medicines by category wise
+    app.get("/medicines/category/:categoryName", async (req, res) => {
+      try {
+        const { categoryName } = req.params;
+        const result = await medicinesCollection.find({ category: categoryName }).toArray();
+        res.send(result);
+      } catch (error) {
+        res.status(500).json({ message: "Failed to fetch medicines" });
+      }
+    });
               // post carts
     app.post("/carts", async(req, res) => {
       try {
@@ -601,7 +614,6 @@ async function run() {
       const ads = await advertisementsCollection.find(query).toArray();
       res.send(ads);
     });
-
             // admin will approve
     app.patch('/advertisements/:id/status', async (req, res) => {
       const id = req.params.id;
@@ -614,9 +626,6 @@ async function run() {
 
       res.send(result);
     });
-
-
-
 
     console.log("Pinged your deployment. You successfully connected to MongoDB!");
   } finally {
