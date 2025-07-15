@@ -271,7 +271,6 @@ async function run() {
       const discounted = await medicinesCollection.find({ discount: { $gt: 0 } }).toArray();
       res.send(discounted);
     });
-
               // post carts
     app.post("/carts", async(req, res) => {
       try {
@@ -358,7 +357,6 @@ async function run() {
         res.status(500).json({ message: "Failed to update quantity", error: err.message });
       }
     });
-
     app.delete("/carts/:id", async (req, res) => {
       const id = req.params.id;
       const result = await cartsCollection.deleteOne({ _id: new ObjectId(id) });
@@ -631,6 +629,64 @@ async function run() {
       );
 
       res.send(result);
+    });
+              //admin home page--- sales report
+    app.get('/admin/sales-stats', async (req, res) => {
+      try {
+        const orders = await ordersCollection.find().toArray();
+
+        let totalRevenue = 0;
+        let totalPaid = 0;
+        let totalPending = 0;
+
+        orders.forEach(order => {
+          totalRevenue += order.totalAmount;
+          if (order.paymentStatus === 'paid') {
+            totalPaid += order.totalAmount;
+          } else {
+            totalPending += order.totalAmount;
+          }
+        });
+
+        res.send({
+          totalRevenue,
+          totalPaid,
+          totalPending
+        });
+      } catch (err) {
+        res.status(500).send({ message: "Failed to compute sales stats" });
+      }
+    });
+              // seller home page --- sales report
+    app.get('/seller/sales-stats', async (req, res) => {
+      const sellerEmail = req.query.sellerEmail;
+      if (!sellerEmail) {
+        return res.status(400).send({ message: 'Seller email is required' });
+      }
+      const medicines = await medicinesCollection.find({ sellerEmail }).toArray();
+      const medicineIds = medicines.map(med => med._id.toString());
+
+      const orders = await ordersCollection.find().toArray();
+
+      let totalRevenue = 0;
+      let totalPaid = 0;
+      let totalPending = 0;
+
+      orders.forEach(order => {
+        order.items.forEach(item => {
+          if (medicineIds.includes(item.medicineId)) {
+            const itemTotal = (item.price - (item.price * item.discount) / 100) * item.quantity;
+            totalRevenue += itemTotal;
+            if (order.paymentStatus === 'paid') {
+              totalPaid += itemTotal;
+            } else {
+              totalPending += itemTotal;
+            }
+          }
+        });
+      });
+
+    res.send({ totalRevenue, totalPaid, totalPending });
     });
 
     console.log("Pinged your deployment. You successfully connected to MongoDB!");
