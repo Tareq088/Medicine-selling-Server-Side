@@ -266,6 +266,12 @@ async function run() {
         res.status(500).json({ message: "Failed to fetch medicines" });
       }
     });
+                // discounted medicine 
+    app.get('/medicines/discounted', async (req, res) => {
+      const discounted = await medicinesCollection.find({ discount: { $gt: 0 } }).toArray();
+      res.send(discounted);
+    });
+
               // post carts
     app.post("/carts", async(req, res) => {
       try {
