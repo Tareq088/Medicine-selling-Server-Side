@@ -231,8 +231,33 @@ async function run() {
     //     res.status(500).send({message:"Internal server error"})
     //   }
     // })
+    // app.get("/medicines", async (req, res) => {
+    //   const { search = "", sort = "asc" } = req.query;
+    //   try {
+    //     const query = {
+    //       $or: [
+    //         { itemName: { $regex: search, $options: "i" } },
+    //         { genericName: { $regex: search, $options: "i" } },
+    //         { company: { $regex: search, $options: "i" } }
+    //       ]
+    //     };
+
+    //     const sortOption = sort === "desc" ? -1 : 1;
+
+    //     const medicines = await medicinesCollection
+    //       .find(query)
+    //       .sort({ price: sortOption })
+    //       .toArray();
+
+    //     res.send(medicines);
+    //   } catch (error) {
+    //     res.status(500).send({ message: "Internal server error" });
+    //   }
+    // });
     app.get("/medicines", async (req, res) => {
-      const { search = "", sort = "asc" } = req.query;
+      const { search = "", sort = "asc", page = 0, size = 10 } = req.query;
+      console.log(req.query)
+      console.log(parseInt(page), parseInt(size))
       try {
         const query = {
           $or: [
@@ -244,16 +269,21 @@ async function run() {
 
         const sortOption = sort === "desc" ? -1 : 1;
 
+        const totalMedicines = await medicinesCollection.countDocuments(query);  // ✅ total count
+
         const medicines = await medicinesCollection
           .find(query)
           .sort({ price: sortOption })
+          .skip(parseInt(page) * parseInt(size))      // ✅ skip logic
+          .limit(parseInt(size))                      // ✅ limit logic
           .toArray();
-
-        res.send(medicines);
+        // console.log(medicines)
+        res.send({ medicines, totalMedicines });      // ✅ send count with data
       } catch (error) {
         res.status(500).send({ message: "Internal server error" });
       }
     });
+
 
             // get seller medicine by email
     app.get("/medicines/email",verifyFbToken,verifySellerEmail, verifySeller, async(req,res)=>{
