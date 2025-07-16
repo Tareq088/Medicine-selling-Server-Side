@@ -151,9 +151,9 @@ async function run() {
       try {
         const email = req.params.email;
         const user = await usersCollection.findOne({ email });
-        if (!user) {
-          res.status(404).send({ message: "User is not found", role: null });
-        }
+        // if (!user) {
+        //   return res.status(404).send({ message: "User is not found", role: null });
+        // }
         return res.status(200).send({ role: user.role });
       } catch (error) {
         return res.status(500).send({ message: "server error", role: null });
@@ -223,15 +223,38 @@ async function run() {
       }
     });
               // get all medicined for shop page
-    app.get("/medicines", async(req,res)=>{
-      try{
-        const result = await medicinesCollection.find().toArray();
-        if(!result) return res.status(404).send({message:"No Medicine"});
-        return res.status(200).send(result)
-      }catch(error){
-        res.status(500).send({message:"Internal server error"})
+    // app.get("/medicines", async(req,res)=>{
+    //   try{
+    //     const result = await medicinesCollection.find().toArray();
+    //     return res.status(200).send(result)
+    //   }catch(error){
+    //     res.status(500).send({message:"Internal server error"})
+    //   }
+    // })
+    app.get("/medicines", async (req, res) => {
+      const { search = "", sort = "asc" } = req.query;
+      try {
+        const query = {
+          $or: [
+            { itemName: { $regex: search, $options: "i" } },
+            { genericName: { $regex: search, $options: "i" } },
+            { company: { $regex: search, $options: "i" } }
+          ]
+        };
+
+        const sortOption = sort === "desc" ? -1 : 1;
+
+        const medicines = await medicinesCollection
+          .find(query)
+          .sort({ price: sortOption })
+          .toArray();
+
+        res.send(medicines);
+      } catch (error) {
+        res.status(500).send({ message: "Internal server error" });
       }
-    })
+    });
+
             // get seller medicine by email
     app.get("/medicines/email",verifyFbToken,verifySellerEmail, verifySeller, async(req,res)=>{
       try{
@@ -704,5 +727,6 @@ app.get("/", (req, res) => {
 
 app.listen(port, () => {
   // cmd te show kore
+  console.log("hello")
   console.log("Medicine Selling server is running on port:", port);
 });
