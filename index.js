@@ -229,7 +229,7 @@ async function run() {
       res.send(result);
     });
     // Get all categories
-    app.get('/categories',verifyFbToken,verifySellerAdmin, async (req, res) => {
+    app.get('/categories', async (req, res) => {
       const categories = await categoriesCollection.find().toArray();
       res.send(categories);
     });
