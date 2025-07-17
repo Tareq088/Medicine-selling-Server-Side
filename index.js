@@ -62,6 +62,9 @@ async function run() {
         if (req.decoded.email == req.query.email) {
           next();
         }
+        else{
+          req.status(403).send({message: "Email is Not Ok"})
+        }
       } catch (error) {
         return res.status(403).send({ message: "Forbidden Access" });
       }
@@ -72,6 +75,9 @@ async function run() {
         if (req.decoded.email == req.query.sellerEmail) {
           next();
         }
+        else{
+          req.status(403).send({message: "Email is Not Ok"})
+        }
       } catch (error) {
         return res.status(403).send({ message: "Forbidden Access" });
       }
@@ -81,6 +87,22 @@ async function run() {
       try {
         if (req.decoded.email == req.query.userEmail) {
           next();
+        }
+        else{
+          req.status(403).send({message: "Email is Not Ok"})
+        }
+      } catch (error) {
+        return res.status(403).send({ message: "Forbidden Access" });
+      }
+    };
+            // verify user Email
+    const verifyAdminEmail = async (req, res, next) => {
+      try {
+        if (req.decoded.email == req.query.userEmail) {
+          next();
+        }
+        else{
+          req.status(403).send({message: "Email is Not Ok"})
         }
       } catch (error) {
         return res.status(403).send({ message: "Forbidden Access" });
@@ -113,9 +135,7 @@ async function run() {
       const email = req.decoded.email;
       const user = await usersCollection.findOne({ email });
       if (!user || user.role !== "admin") {
-        return res
-          .status(403)
-          .send({ message: "forbidden access, You are not Admin Rolled" });
+        return res.status(403).send({ message: "forbidden access, You are not Admin Rolled" });
       }
       next();
     };
@@ -130,6 +150,7 @@ async function run() {
       }
       next();
     };
+          //login korar somoy users er data post hbe, so no jwt
     app.post("/users", async (req, res) => {
       try {
         const email = req.body.email;
@@ -178,7 +199,7 @@ async function run() {
       const user = await usersCollection.findOne({ email: order.userEmail });
       res.send(user);
     });
-          // to get users role by email
+          // to get users role by email(useUserRole (custom Hook) e use hoi, so no jwt)
     app.get("/users/role/:email", async (req, res) => {
       try {
         const email = req.params.email;
@@ -192,9 +213,9 @@ async function run() {
       }
     });
           // edit users role by admin
-    app.patch("/users/role/:email", async (req, res) => {
+    app.patch("/users/role/:email",verifyFbToken,verifyAdmin, async (req, res) => {
       const updatedRole = req.body.role;
-      console.log(updatedRole);
+      // console.log(updatedRole);
       const email = req.params.email;
       const filter = { email: email };
       const updatedDoc = {
@@ -208,12 +229,12 @@ async function run() {
       res.send(result);
     });
     // Get all categories
-    app.get('/categories',verifyFbToken, async (req, res) => {
+    app.get('/categories',verifyFbToken,verifySellerAdmin, async (req, res) => {
       const categories = await categoriesCollection.find().toArray();
       res.send(categories);
     });
     // Add category
-    app.post('/categories', async (req, res) => {
+    app.post('/categories',verifyFbToken,verifyAdmin, async (req, res) => {
       const {categoryName, categoryImage} = req.body;
        // Count medicines matching this category
       const medicineCount = await medicinesCollection.countDocuments({ category: categoryName });
@@ -223,7 +244,7 @@ async function run() {
       res.send(result);
     });
     // Update category
-    app.patch('/categories/:id', async (req, res) => {
+    app.patch('/categories/:id',verifyFbToken,verifyAdmin, async (req, res) => {
       const id = req.params.id;
       const data = req.body;
       const result = await categoriesCollection.updateOne(
@@ -233,7 +254,7 @@ async function run() {
       res.send(result);
     });
       // Delete category
-    app.delete('/categories/:id', async (req, res) => {
+    app.delete('/categories/:id',verifyFbToken,verifyAdmin, async (req, res) => {
       const id = req.params.id;
       const result = await categoriesCollection.deleteOne({ _id: new ObjectId(id) });
       res.send(result);
@@ -329,7 +350,7 @@ async function run() {
         res.status(500).json({ message: "Failed to fetch medicines" });
       }
     });
-                // discounted medicine 
+                // discounted medicine on home page
     app.get('/medicines/discounted', async (req, res) => {
       const discounted = await medicinesCollection.find({ discount: { $gt: 0 } }).toArray();
       res.send(discounted);
@@ -454,7 +475,8 @@ async function run() {
 
       res.send(orders);
     });
-    app.get("/orders/:id", async (req, res) => {
+            // for user to get invoice
+    app.get("/orders/:id",verifyFbToken,verifyUser, async (req, res) => {
       try {
         const id = req.params.id;
         const order = await ordersCollection.findOne({
@@ -472,7 +494,7 @@ async function run() {
       }
     });
                 // admin payment accept korle pending theke paid hoye jabe
-    app.patch('/orders/:id/accept-payment', async (req, res) => {
+    app.patch('/orders/:id/accept-payment',verifyFbToken, verifyAdmin, async (req, res) => {
       const orderId = new ObjectId(req.params.id);
       
       const result = await ordersCollection.updateOne(
@@ -530,7 +552,7 @@ async function run() {
       }
     });
                 // get adminPaymentManagement
-    app.get('/payments/all', async (req, res) => {
+    app.get('/payments/all',verifyFbToken,verifyAdmin, async (req, res) => {
     const payments = await paymentsCollection.aggregate([
       {
         $lookup: {
@@ -580,7 +602,7 @@ async function run() {
       res.send(history);
     });
                 //sales report for admin
-    app.get('/sales/report', async (req, res) => {
+    app.get('/sales/report',verifyFbToken,verifyAdmin, async (req, res) => {
       const { startDate, endDate } = req.query;
 
       const query = {
@@ -693,7 +715,7 @@ async function run() {
       res.send(result);
     });
               //admin home page--- sales report
-    app.get('/admin/sales-stats', async (req, res) => {
+    app.get('/admin/sales-stats',verifyFbToken,verifyAdmin, async (req, res) => {
       try {
         const orders = await ordersCollection.find().toArray();
 
@@ -720,7 +742,7 @@ async function run() {
       }
     });
               // seller home page --- sales report
-    app.get('/seller/sales-stats', async (req, res) => {
+    app.get('/seller/sales-stats',verifyFbToken,verifySellerEmail,verifySeller, async (req, res) => {
       const sellerEmail = req.query.sellerEmail;
       if (!sellerEmail) {
         return res.status(400).send({ message: 'Seller email is required' });
