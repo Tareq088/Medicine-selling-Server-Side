@@ -1,5 +1,6 @@
 node_modules
 .env
 medicine-selling-e-comme-firebase-adminsdk.json
+.vercel
 
 
