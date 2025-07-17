@@ -56,7 +56,7 @@ async function run() {
         return res.status(401).send({ message: "Unauthorized Access" });
       }
     };
-    // verify Email
+                           // verify Email
     const verifyEmail = async (req, res, next) => {
       try {
         if (req.decoded.email == req.query.email) {
@@ -66,7 +66,7 @@ async function run() {
         return res.status(403).send({ message: "Forbidden Access" });
       }
     };
-    // verify seller Email
+                  // verify seller Email
     const verifySellerEmail = async (req, res, next) => {
       try {
         if (req.decoded.email == req.query.sellerEmail) {
@@ -76,7 +76,7 @@ async function run() {
         return res.status(403).send({ message: "Forbidden Access" });
       }
     };
-    // verify user Email
+            // verify user Email
     const verifyUserEmail = async (req, res, next) => {
       try {
         if (req.decoded.email == req.query.userEmail) {
@@ -86,7 +86,7 @@ async function run() {
         return res.status(403).send({ message: "Forbidden Access" });
       }
     };
-    // verify seller
+                // verify seller
     const verifySeller = async (req, res, next) => {
       const email = req.decoded.email;
       const user = await usersCollection.findOne({ email });
@@ -97,7 +97,18 @@ async function run() {
       }
       next();
     };
-    //verify admin
+                // verify seller / Admin 
+    const verifySellerAdmin = async (req, res, next) => {
+      const email = req.decoded.email;
+      const user = await usersCollection.findOne({ email });
+      if (!user || (user.role !== "seller" && user.role !== "admin")) {
+        return res
+          .status(403)
+          .send({ message: "forbidden access, You are not Seller Rolled" });
+      }
+      next();
+    };
+                         //verify admin
     const verifyAdmin = async (req, res, next) => {
       const email = req.decoded.email;
       const user = await usersCollection.findOne({ email });
@@ -108,7 +119,7 @@ async function run() {
       }
       next();
     };
-       //verify user
+                             //verify user
     const verifyUser = async (req, res, next) => {
       const email = req.decoded.email;
       const user = await usersCollection.findOne({ email });
@@ -160,7 +171,7 @@ async function run() {
       }
     });
             // for invoice page i need users info by orderId
-    app.get("/users/byOrderId", async (req, res) => {
+    app.get("/users/byOrderId",verifyFbToken,verifyUser, async (req, res) => {
       const { orderId } = req.query;
       const order = await ordersCollection.findOne({ _id: new ObjectId(orderId) });
       if (!order) return res.status(404).send({ message: "Order not found" });
@@ -197,7 +208,7 @@ async function run() {
       res.send(result);
     });
     // Get all categories
-    app.get('/categories', async (req, res) => {
+    app.get('/categories',verifyFbToken, async (req, res) => {
       const categories = await categoriesCollection.find().toArray();
       res.send(categories);
     });
@@ -228,7 +239,7 @@ async function run() {
       res.send(result);
     });
               // Import and use routes, passing the collection
-    app.post("/medicines", async (req, res) => {
+    app.post("/medicines",verifyFbToken,verifySeller, async (req, res) => {
       try {
         const medicine = req.body;
         // Optional: Basic validation
@@ -243,7 +254,7 @@ async function run() {
         res.status(500).json({ success: false, message: "Internal Server Error" });
       }
     });
-              // get all medicined for shop page, jwt done
+              // get all medicined for shop page, in shop page
     app.get("/medicines",verifyFbToken,verifyUser, async (req, res) => {
       const { search = "", sort = "asc", page = 0, size = 10 } = req.query;
       console.log(req.query)
@@ -309,7 +320,7 @@ async function run() {
       }
     });
             // GET /medicines by category wise
-    app.get("/medicines/category/:categoryName", async (req, res) => {
+    app.get("/medicines/category/:categoryName",verifyFbToken,verifyUser, async (req, res) => {
       try {
         const { categoryName } = req.params;
         const result = await medicinesCollection.find({ category: categoryName }).toArray();
@@ -432,11 +443,10 @@ async function run() {
         res.status(500).json({ message: "Internal Server Error" });
       }
     });
-    // GET /api/orders?userEmail=ratul@gmail.com
-    app.get("/orders", async (req, res) => {
+                  // GET /api/orders?userEmail=ratul@gmail.com
+    app.get("/orders", verifyFbToken,verifyUserEmail,verifyUser, async (req, res) => {
       const { userEmail } = req.query;
       if (!userEmail) return res.status(400).send({ message: "userEmail required" });
-
       const orders = await ordersCollection
         .find({ userEmail })
         .sort({ createdAt: -1 })
@@ -477,7 +487,7 @@ async function run() {
       res.send(result);
     });
 
-    app.post("/payments", async (req, res) => {
+    app.post("/payments",verifyFbToken, verifyUser, async (req, res) => {
       try {
         const { orderId, amount,userEmail, paymentMethod, transactionId } = req.body;
         // console.log(req.body);
@@ -538,7 +548,7 @@ async function run() {
     res.send(payments);
     });
               // get seller payment -history
-    app.get('/seller/paymentHistory', async (req, res) => {
+    app.get('/seller/paymentHistory',verifyFbToken,verifySellerEmail,verifySeller, async (req, res) => {
       const sellerEmail = req.query.sellerEmail;
 
       // First, get all medicines by this seller
@@ -608,7 +618,7 @@ async function run() {
   res.send(salesData);
     });
                 // get users payment history
-    app.get('/payments/doneBy/user', async (req, res) => {
+    app.get('/payments/doneBy/user',verifyFbToken,verifyEmail,verifyUser, async (req, res) => {
       const userEmail = req.query.email;
       if (!userEmail) {
         return res.status(400).send({ message: "User email is required" });
@@ -621,8 +631,8 @@ async function run() {
 
       res.send(payments);
     });
-                // order gular payment er ki obostha
-    app.get("/payments/:orderId", async (req, res) => {
+                // order gular payment er ki obostha, for user invoice
+    app.get("/payments/:orderId",verifyFbToken, verifyUser, async (req, res) => {
       const orderId = req.params.orderId;
       const payment = await paymentsCollection.findOne({
         orderId: new ObjectId(orderId),
@@ -645,7 +655,7 @@ async function run() {
       }
     });
           // Assuming db is your connected MongoDB client database
-    app.post('/advertisements', async (req, res) => {
+    app.post('/advertisements',verifyFbToken,verifySeller, async (req, res) => {
       try {
         const adData = req.body;
         const result = await advertisementsCollection.insertOne(adData);
@@ -656,7 +666,7 @@ async function run() {
       }
     });
             // advertisements
-    app.get("/advertisements", async (req, res) => {
+    app.get("/advertisements",verifyFbToken,verifySellerAdmin, async (req, res) => {
       const sellerEmail = req.query.sellerEmail;
       const query = sellerEmail ? { sellerEmail } : {};
       
@@ -671,7 +681,7 @@ async function run() {
       res.send(ads);
     });
             // admin will approve
-    app.patch('/advertisements/:id/status', async (req, res) => {
+    app.patch('/advertisements/:id/status',verifyFbToken,verifyAdmin, async (req, res) => {
       const id = req.params.id;
       const newStatus = req.body.newStatus;
 
