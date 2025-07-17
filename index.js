@@ -223,37 +223,6 @@ async function run() {
       }
     });
               // get all medicined for shop page
-    // app.get("/medicines", async(req,res)=>{
-    //   try{
-    //     const result = await medicinesCollection.find().toArray();
-    //     return res.status(200).send(result)
-    //   }catch(error){
-    //     res.status(500).send({message:"Internal server error"})
-    //   }
-    // })
-    // app.get("/medicines", async (req, res) => {
-    //   const { search = "", sort = "asc" } = req.query;
-    //   try {
-    //     const query = {
-    //       $or: [
-    //         { itemName: { $regex: search, $options: "i" } },
-    //         { genericName: { $regex: search, $options: "i" } },
-    //         { company: { $regex: search, $options: "i" } }
-    //       ]
-    //     };
-
-    //     const sortOption = sort === "desc" ? -1 : 1;
-
-    //     const medicines = await medicinesCollection
-    //       .find(query)
-    //       .sort({ price: sortOption })
-    //       .toArray();
-
-    //     res.send(medicines);
-    //   } catch (error) {
-    //     res.status(500).send({ message: "Internal server error" });
-    //   }
-    // });
     app.get("/medicines", async (req, res) => {
       const { search = "", sort = "asc", page = 0, size = 10 } = req.query;
       console.log(req.query)
@@ -266,16 +235,13 @@ async function run() {
             { company: { $regex: search, $options: "i" } }
           ]
         };
-
         const sortOption = sort === "desc" ? -1 : 1;
-
         const totalMedicines = await medicinesCollection.countDocuments(query);  // ✅ total count
-
         const medicines = await medicinesCollection
           .find(query)
           .sort({ price: sortOption })
-          .skip(parseInt(page) * parseInt(size))      // ✅ skip logic
-          .limit(parseInt(size))                      // ✅ limit logic
+          .skip(parseInt(page) * parseInt(size))      // ✅ skip logic = page * size
+          .limit(parseInt(size))                      // ✅ limit logic = size
           .toArray();
         // console.log(medicines)
         res.send({ medicines, totalMedicines });      // ✅ send count with data
@@ -284,31 +250,44 @@ async function run() {
       }
     });
 
-
             // get seller medicine by email
-    app.get("/medicines/email",verifyFbToken,verifySellerEmail, verifySeller, async(req,res)=>{
-      try{
-        const {sellerEmail, search = "", sort = "asc"} = req.query;
-        const query ={};
-        if(sellerEmail){
-          query.sellerEmail = sellerEmail
+    app.get("/medicines/email", verifyFbToken, verifySellerEmail, verifySeller, async(req, res) => {
+      try {
+        const { sellerEmail, search = "", sort = "asc", page = 0, size = 10 } = req.query;
+
+        const query = {};
+        if (sellerEmail) {
+          query.sellerEmail = sellerEmail;
         }
-        if(search){
-          const regex = {$regex: search, $options: "i"};
+        if (search) {
+          const regex = { $regex: search, $options: "i" };
           query.$or = [
-              {itemName: regex},
-              { genericName: regex },
-              { company: regex },
-              { description: regex },
-            ]
-          }
-        const sortOption = {price: sort === "desc" ? -1 : 1};
-        const result = await medicinesCollection.find(query).sort(sortOption).toArray();
-        res.status(200).send(result)
-      }catch(error){
-        res.status(500).send({message: "internal server error.."})
+            { itemName: regex },
+            { genericName: regex },
+            { company: regex },
+            { description: regex },
+          ];
+        }
+
+        const sortOption = { price: sort === "desc" ? -1 : 1 };
+        
+        // ✅ Total count
+        const totalMedicines = await medicinesCollection.countDocuments(query);
+
+        // ✅ Apply pagination with skip and limit
+        const medicines = await medicinesCollection
+          .find(query)
+          .sort(sortOption)
+          .skip(parseInt(page) * parseInt(size))
+          .limit(parseInt(size))
+          .toArray();
+
+        res.status(200).send({ medicines, totalMedicines });  // ✅ return total count
+      } catch (error) {
+        res.status(500).send({ message: "internal server error.." });
       }
-    })
+    });
+
             // GET /medicines by category wise
     app.get("/medicines/category/:categoryName", async (req, res) => {
       try {
@@ -757,6 +736,5 @@ app.get("/", (req, res) => {
 
 app.listen(port, () => {
   // cmd te show kore
-  console.log("hello")
   console.log("Medicine Selling server is running on port:", port);
 });
