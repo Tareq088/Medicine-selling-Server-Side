@@ -76,6 +76,16 @@ async function run() {
         return res.status(403).send({ message: "Forbidden Access" });
       }
     };
+    // verify user Email
+    const verifyUserEmail = async (req, res, next) => {
+      try {
+        if (req.decoded.email == req.query.userEmail) {
+          next();
+        }
+      } catch (error) {
+        return res.status(403).send({ message: "Forbidden Access" });
+      }
+    };
     // verify seller
     const verifySeller = async (req, res, next) => {
       const email = req.decoded.email;
@@ -95,6 +105,17 @@ async function run() {
         return res
           .status(403)
           .send({ message: "forbidden access, You are not Admin Rolled" });
+      }
+      next();
+    };
+       //verify user
+    const verifyUser = async (req, res, next) => {
+      const email = req.decoded.email;
+      const user = await usersCollection.findOne({ email });
+      if (!user || user.role !== "user") {
+        return res
+          .status(403)
+          .send({ message: "forbidden access, You are not User Rolled" });
       }
       next();
     };
@@ -222,8 +243,8 @@ async function run() {
         res.status(500).json({ success: false, message: "Internal Server Error" });
       }
     });
-              // get all medicined for shop page
-    app.get("/medicines", async (req, res) => {
+              // get all medicined for shop page, jwt done
+    app.get("/medicines",verifyFbToken,verifyUser, async (req, res) => {
       const { search = "", sort = "asc", page = 0, size = 10 } = req.query;
       console.log(req.query)
       console.log(parseInt(page), parseInt(size))
@@ -287,7 +308,6 @@ async function run() {
         res.status(500).send({ message: "internal server error.." });
       }
     });
-
             // GET /medicines by category wise
     app.get("/medicines/category/:categoryName", async (req, res) => {
       try {
@@ -304,7 +324,7 @@ async function run() {
       res.send(discounted);
     });
               // post carts
-    app.post("/carts", async(req, res) => {
+    app.post("/carts",verifyFbToken,verifyUser, async(req, res) => {
       try {
         const { userEmail, medicineId,medicineName,quantity } = req.body;
 
@@ -336,7 +356,7 @@ async function run() {
       }
     });
           //carts er medicineId er sathe mil kore meidicine collection theke data antechi abong carts e dhukacchi
-    app.get("/carts", async (req, res) => {
+    app.get("/carts",verifyFbToken,verifyUserEmail,verifyUser, async (req, res) => {
       try {
         const { userEmail } = req.query;
         if (!userEmail) {
@@ -365,7 +385,7 @@ async function run() {
       }
     });
     // PATCH /carts/:id/quantity?delta=1 or delta=-1
-    app.patch("/carts/:id/quantity", async (req, res) => {
+    app.patch("/carts/:id/quantity",verifyFbToken,verifyUser, async (req, res) => {
       const id = req.params.id;
       const delta = parseInt(req.query.delta);
       try {
@@ -389,20 +409,20 @@ async function run() {
         res.status(500).json({ message: "Failed to update quantity", error: err.message });
       }
     });
-    app.delete("/carts/:id", async (req, res) => {
+    app.delete("/carts/:id",verifyFbToken,verifyUser, async (req, res) => {
       const id = req.params.id;
       const result = await cartsCollection.deleteOne({ _id: new ObjectId(id) });
       res.json(result);
     });
             // "/carts/clear likhte hole app.delete(") er age likhbe hbe
-    app.delete("/carts/all/clear", async (req, res) => {
+    app.delete("/carts/all/clear", verifyFbToken,verifyUser,verifyUserEmail, async (req, res) => {
       const { userEmail } = req.query;
       if (!userEmail) return res.status(400).json({ message: "userEmail required" });
 
       const result = await cartsCollection.deleteMany({ userEmail });
       res.json(result);
     });
-    app.post("/orders", async (req, res) => {
+    app.post("/orders",verifyFbToken,verifyUser, async (req, res) => {
       try {
         const order = req.body;
         const result = await ordersCollection.insertOne(order);
